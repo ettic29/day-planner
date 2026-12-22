@@ -1,0 +1,54 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Day Planner</title>
+<style>
+:root{--bg:#f2f4fa;--card:#fff;--ink:#0e1530;--mute:#6b7394;--blue:#3451e8}
+@media(prefers-color-scheme:dark){:root{--bg:#0b0f1e;--card:#141a2e;--ink:#eef1fb;--mute:#8790b0;--blue:#7d92ff}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px system-ui;padding:calc(16px + env(safe-area-inset-top)) 16px 32px}
+h1{font:400 36px Georgia,serif;margin:4px 0}h2{font:400 22px Georgia,serif;margin:0 0 8px}
+section{background:var(--card);border-radius:20px;padding:16px;margin-top:14px}
+form{display:flex;gap:6px;margin-top:8px}input{flex:1;min-width:0;font:inherit;padding:10px;border-radius:12px;border:1px solid var(--mute);background:none;color:inherit}
+button{font:inherit;min-height:44px;min-width:44px;border:0;border-radius:12px;background:none;color:inherit}
+.go{background:var(--blue);color:#fff;padding:0 14px}
+li{display:flex;align-items:center;gap:6px;list-style:none}li span{flex:1}ul{padding:0;margin:0}.done{text-decoration:line-through;color:var(--mute)}
+</style>
+<h1 id="hi"></h1><div id="date"></div><div id="app"></div>
+<script>
+const KEY='planner_v1', today=new Date().toLocaleDateString('en-CA');
+let s={tasks:[],blocks:[],habits:[],notes:[],water:{}};
+try{s={...s,...JSON.parse(localStorage.getItem(KEY))}}catch(e){}
+const save=()=>{localStorage.setItem(KEY,JSON.stringify(s));draw()};
+const el=(tag,text,props={})=>Object.assign(document.createElement(tag),{textContent:text,...props});
+const hr=new Date().getHours();
+document.getElementById('hi').textContent=hr<12?'Good morning':hr<18?'Good afternoon':'Good evening';
+document.getElementById('date').textContent=new Date().toDateString();
+let left=1500,timer=null;
+const clock=()=>String(left/60|0).padStart(2,'0')+':'+String(left%60).padStart(2,'0');
+
+function list(title,key,hint,type='text'){
+  const box=el('section',''),ul=el('ul','');box.append(el('h2',title),ul);
+  const items=key==='blocks'?[...s.blocks].sort((a,b)=>a.time.localeCompare(b.time)):s[key];
+  items.forEach(it=>{
+    const li=el('li',''),done=key==='habits'?it.days.includes(today):it.done;
+    if(key!=='notes')li.append(el('button',done?'☑':'☐',{ariaLabel:'Toggle done',onclick:()=>{
+      if(key==='habits')it.days=done?it.days.filter(d=>d!==today):[...it.days,today];else it.done=!done;save()}}));
+    li.append(el('span',(it.time?it.time+'  ':'')+it.text+(key==='habits'?` (${it.days.length} days)`:''),{className:done?'done':''}),
+      el('button','✕',{ariaLabel:'Delete',onclick:()=>{s[key]=s[key].filter(x=>x!==it);save()}}));
+    ul.append(li)});
+  const f=el('form',''),i=el('input','',{placeholder:hint,required:true}),t=el('input','',{type:'time',required:true,style:'flex:0 0 120px'});
+  if(key==='blocks')f.append(t);
+  f.append(i,el('button','Add',{className:'go'}));
+  f.onsubmit=e=>{e.preventDefault();s[key].push({text:i.value.trim(),done:false,days:[],time:key==='blocks'?t.value:''});save()};
+  box.append(f);return box}
+
+function draw(){
+  const water=el('section',''),n=s.water[today]||0;
+  water.append(el('h2',`Water: ${n} of 8 glasses`),el('button','Add a glass',{className:'go',onclick:()=>{s.water[today]=n+1;save()}}));
+  const focus=el('section',''),time=el('h1',clock(),{id:'clock'});
+  focus.append(el('h2','Focus timer'),time,el('button',timer?'Pause':'Start',{className:'go',onclick:()=>{
+    if(timer){clearInterval(timer);timer=null}else{const end=Date.now()+left*1000;
+      timer=setInterval(()=>{left=Math.max(0,Math.round((end-Date.now())/1000));document.getElementById('clock').textContent=clock();
+        if(!left){clearInterval(timer);timer=null;left=1500;draw()}},500)}draw()}}));
+  document.getElementById('app').replaceChildren(list('Your day','blocks','What’s happening?'),list('Tasks','tasks','New task'),
+    water,focus,list('Habits','habits','New habit'),list('Notes','notes','Jot a note'))}
+draw();
+</script></html>
